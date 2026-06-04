@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BMW 中和依德｜取送車統計表</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap');
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#f5f6f8;--surface:#fff;--surface2:#f0f1f4;--border:#e0e2ea;
+    --text:#1a1d2e;--text-muted:#7b82a8;
+    --blue:#2a7eff;--blue-soft:rgba(42,126,255,.10);
+    --orange:#e87030;--orange-soft:rgba(232,112,48,.10);
+    --green:#18a058;--green-soft:rgba(24,160,88,.10);
+    --yellow:#c8970a;--yellow-soft:rgba(200,151,10,.10);
+    --red:#d03030;--red-soft:rgba(208,48,48,.10);
+    --radius:12px;
+  }
+  body{font-family:'Noto Sans TC',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:24px}
+
+  /* ── Upload Screen ── */
+  #upload-screen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+  .upload-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:48px 40px;width:100%;max-width:440px;text-align:center;box-shadow:0 4px 24px rgba(0,0,0,.07)}
+  .upload-logo{width:56px;height:56px;background:var(--blue);border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:#fff;margin:0 auto 20px;box-shadow:0 4px 16px rgba(42,126,255,.3)}
+  .upload-title{font-size:20px;font-weight:700;margin-bottom:4px}
+  .upload-sub{font-size:13px;color:var(--text-muted);margin-bottom:28px}
+  #drop-zone{border:2px dashed var(--border);border-radius:12px;padding:40px 20px;cursor:pointer;transition:all .3s;background:var(--surface2);margin-bottom:16px}
+  #drop-zone:hover,#drop-zone.drag-over{border-color:var(--blue);background:rgba(42,126,255,.04)}
+  .drop-icon{font-size:36px;margin-bottom:10px}
+  .drop-title{font-size:15px;font-weight:600;margin-bottom:4px}
+  .drop-hint{font-size:12px;color:var(--text-muted)}
+  #file-input{display:none}
+  .upload-note{font-size:12px;color:var(--text-muted);line-height:1.6}
+
+  /* ── Main App ── */
+  #app{display:none}
+
+  /* ── Header ── */
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:12px}
+  .brand{display:flex;align-items:center;gap:14px}
+  .brand-logo{width:42px;height:42px;background:var(--blue);border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#fff;box-shadow:0 2px 8px rgba(42,126,255,.25)}
+  .brand-name{font-size:18px;font-weight:700}
+  .brand-sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+  .header-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+  /* ── Buttons ── */
+  .btn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:8px;border:none;font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:all .2s}
+  .btn-primary{background:var(--blue);color:#fff}
+  .btn-primary:hover{background:#1a6ee8;transform:translateY(-1px)}
+  .btn-outline{background:transparent;color:var(--text-muted);border:1px solid var(--border)}
+  .btn-outline:hover{border-color:var(--blue);color:var(--blue)}
+  .btn-green{background:var(--green);color:#fff}
+  .btn-green:hover{background:#129a48;transform:translateY(-1px)}
+
+  /* ── Status bar ── */
+  #status-bar{display:flex;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 16px;margin-bottom:20px;font-size:13px;flex-wrap:wrap;gap:8px}
+  .status-left{display:flex;align-items:center;gap:8px}
+  .status-file{color:var(--blue);font-family:'DM Mono',monospace;font-size:12px}
+  .status-count{color:var(--text-muted);font-size:12px}
+
+  /* ── Legend ── */
+  .legend{display:flex;gap:20px;flex-wrap:wrap;margin-bottom:20px;font-size:12px;color:var(--text-muted)}
+  .legend-item{display:flex;align-items:center;gap:6px}
+  .legend-dot{width:10px;height:10px;border-radius:50%}
+
+  /* ── Table ── */
+  .table-wrap{overflow-x:auto;border-radius:var(--radius);border:1px solid var(--border);margin-bottom:28px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  table{width:100%;border-collapse:collapse;min-width:600px}
+  thead tr{background:var(--surface2)}
+  thead th{padding:13px 16px;text-align:left;font-size:12px;font-weight:600;color:var(--text-muted);letter-spacing:.8px;text-transform:uppercase;white-space:nowrap;border-bottom:1px solid var(--border)}
+  tbody tr{border-bottom:1px solid var(--border);transition:background .15s}
+  tbody tr:last-child{border-bottom:none}
+  tbody tr:hover{background:rgba(42,126,255,.02)}
+  tbody td{padding:14px 16px;font-size:14px;vertical-align:middle}
+  .td-date{font-family:'DM Mono',monospace;font-size:13px}
+  .td-weekday{font-size:12px;font-weight:600;padding:3px 8px;border-radius:5px;display:inline-block}
+  .wd-sat{background:rgba(42,126,255,.12);color:var(--blue)}
+  .wd-sun{background:rgba(208,48,48,.12);color:var(--red)}
+  .wd-week{background:var(--surface2);color:var(--text-muted)}
+  .count-btn{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:32px;padding:0 10px;border-radius:7px;border:none;cursor:pointer;font-family:'DM Mono',monospace;font-size:15px;font-weight:500;transition:all .2s}
+  .count-btn:hover{transform:scale(1.1)}
+  .count-btn.zero{background:transparent;color:var(--text-muted);cursor:default}
+  .count-btn.zero:hover{transform:none}
+  .count-take{background:var(--blue-soft);color:var(--blue)}
+  .count-send{background:var(--orange-soft);color:var(--orange)}
+  .total-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;font-size:14px;font-weight:700}
+  .total-green{background:var(--green-soft);color:var(--green)}
+  .total-yellow{background:var(--yellow-soft);color:var(--yellow)}
+  .total-red{background:var(--red-soft);color:var(--red)}
+  .status-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+
+  /* ── Password Modal ── */
+  .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center;padding:20px}
+  .modal-overlay.open{display:flex}
+  .modal{background:var(--surface);border:1px solid var(--border);border-radius:16px;width:100%;max-width:860px;max-height:85vh;display:flex;flex-direction:column;animation:modalIn .2s ease;box-shadow:0 8px 40px rgba(0,0,0,.12)}
+  @keyframes modalIn{from{transform:scale(.95) translateY(8px);opacity:0}to{transform:scale(1) translateY(0);opacity:1}}
+  .modal-header{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--border);flex-shrink:0}
+  .modal-title{font-size:16px;font-weight:700}
+  .modal-meta{font-size:12px;color:var(--text-muted);margin-top:3px}
+  .modal-close{width:32px;height:32px;border-radius:8px;background:var(--surface2);border:none;color:var(--text-muted);cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:all .2s}
+  .modal-close:hover{background:var(--red-soft);color:var(--red)}
+  .modal-body{padding:20px 24px;overflow-y:auto}
+  .modal-tabs{display:flex;gap:8px;margin-bottom:16px}
+  .modal-tab{padding:6px 16px;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--text-muted);font-family:inherit;font-size:13px;cursor:pointer;transition:all .2s}
+  .modal-tab.active-take{background:var(--blue-soft);color:var(--blue);border-color:var(--blue)}
+  .modal-tab.active-send{background:var(--orange-soft);color:var(--orange);border-color:var(--orange)}
+  .detail-grid{display:flex;flex-direction:column;gap:10px}
+  .detail-card{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+  .detail-card-header{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+  .plate{font-family:'DM Mono',monospace;font-size:15px;font-weight:600;background:var(--surface);padding:3px 10px;border-radius:5px;border:1px solid var(--border)}
+  .tag{font-size:11px;font-weight:600;padding:3px 8px;border-radius:4px;letter-spacing:.5px}
+  .tag-take{background:var(--blue-soft);color:var(--blue)}
+  .tag-send{background:var(--orange-soft);color:var(--orange)}
+  .tag-am{background:rgba(100,100,200,.10);color:#5c6bc0}
+  .tag-pm{background:rgba(200,100,50,.10);color:#e87030}
+  .detail-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+  .detail-field label{display:block;font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:3px}
+  .detail-field span{font-size:13px}
+  .detail-field span.mono{font-family:'DM Mono',monospace}
+  .empty-state{text-align:center;padding:40px;color:var(--text-muted);font-size:14px}
+
+  /* ── PW Modal ── */
+  #pw-modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:9999}
+  #pw-modal.show{display:flex}
+  .pw-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:40px 36px;width:100%;max-width:360px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.08)}
+  .pw-card h3{font-size:17px;font-weight:700;margin-bottom:6px}
+  .pw-card p{font-size:13px;color:var(--text-muted);margin-bottom:24px}
+  .pw-input-wrap{position:relative;margin-bottom:10px}
+  .pw-input{width:100%;padding:12px 44px 12px 16px;border:1.5px solid var(--border);border-radius:10px;font-family:'DM Mono',monospace;font-size:16px;background:var(--surface2);color:var(--text);outline:none;letter-spacing:3px;text-align:center;transition:border-color .2s}
+  .pw-input:focus{border-color:var(--blue)}
+  .pw-input.error{border-color:var(--red);animation:shake .3s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .pw-toggle{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:16px}
+  .pw-error{font-size:12px;color:var(--red);min-height:18px;margin-bottom:14px}
+  .pw-btn{width:100%;padding:13px;background:var(--blue);color:#fff;border:none;border-radius:10px;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:all .2s}
+  .pw-btn:hover{background:#1a6ee8}
+  .pw-cancel{margin-top:10px;background:none;border:none;color:var(--text-muted);font-size:13px;cursor:pointer;font-family:inherit}
+  .pw-cancel:hover{color:var(--text)}
+
+  /* ── Generate Modal ── */
+  #gen-modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:9998;padding:20px}
+  #gen-modal.show{display:flex}
+  .gen-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:36px;width:100%;max-width:400px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.08)}
+  .gen-card h3{font-size:18px;font-weight:700;margin-bottom:8px}
+  .gen-card p{font-size:13px;color:var(--text-muted);margin-bottom:24px;line-height:1.6}
+  .gen-steps{text-align:left;margin-bottom:24px}
+  .gen-step{display:flex;gap:12px;margin-bottom:12px;font-size:13px;align-items:flex-start}
+  .gen-step-num{width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+  .gen-btn{width:100%;padding:14px;background:var(--green);color:#fff;border:none;border-radius:10px;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:all .2s;margin-bottom:10px}
+  .gen-btn:hover{background:#129a48;transform:translateY(-1px)}
+  .gen-cancel{background:none;border:none;color:var(--text-muted);font-size:13px;cursor:pointer;font-family:inherit}
+  .gen-cancel:hover{color:var(--text)}
+
+  @media(max-width:600px){body{padding:16px}.detail-fields{grid-template-columns:1fr 1fr}.upload-card{padding:32px 20px}}
+</style>
+</head>
+<body>
+
+<!-- ══ LOADING SCREEN ══ -->
+<div id="upload-screen">
+  <div class="upload-card">
+    <div class="upload-logo">BMW</div>
+    <div class="upload-title">BMW 中和依德</div>
+    <div class="upload-sub">取送車量能統計表</div>
+    <div id="drop-zone" style="cursor:default">
+      <div class="drop-icon" id="loading-icon">⏳</div>
+      <div class="drop-title" id="loading-title">資料載入中…</div>
+      <div class="drop-hint" id="loading-hint">正在讀取 Google Sheet</div>
+    </div>
+    <div class="upload-note" id="loading-note">
+      資料來源：Google Sheet 即時同步<br>
+      如載入失敗，請確認 Sheet 已設為「知道連結的人可檢視」
+    </div>
+  </div>
+</div>
+
+<!-- ══ MAIN APP ══ -->
+<div id="app">
+  <header>
+    <div class="brand">
+      <div class="brand-logo">BMW</div>
+      <div>
+        <div class="brand-name">中和依德</div>
+        <div class="brand-sub">取送車量能統計表</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-outline" onclick="reloadSheet()">🔄 重新整理</button>
+      <button class="btn btn-primary" onclick="requestExport()">📥 匯出 Excel</button>
+    </div>
+  </header>
+
+  <div id="status-bar">
+    <div class="status-left">
+      <span>📄</span>
+      <span class="status-file" id="status-filename"></span>
+    </div>
+    <span class="status-count" id="status-count"></span>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div> 0–5 台：可安排</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--yellow)"></div> 6–7 台：即將額滿</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div> 8+ 台：停止預約</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div> 點數字查取車明細</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--orange)"></div> 點數字查送車明細</div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>日期</th><th>星期</th><th>🔵 取車</th><th>🟠 送車</th><th>合計</th><th>量能狀態</th>
+        </tr>
+      </thead>
+      <tbody id="stats-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══ DETAIL MODAL ══ -->
+<div class="modal-overlay" id="detail-modal" onclick="closeDetailModal(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="modal-title"></div>
+        <div class="modal-meta" id="modal-meta"></div>
+      </div>
+      <button class="modal-close" onclick="closeDetailModalBtn()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-tabs" id="modal-tabs"></div>
+      <div class="detail-grid" id="modal-detail"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PASSWORD MODAL ══ -->
+<div id="pw-modal">
+  <div class="pw-card">
+    <h3>匯出 Excel</h3>
+    <p>請輸入密碼以繼續</p>
+    <div class="pw-input-wrap">
+      <input type="password" class="pw-input" id="pw-input" placeholder="••••••••"
+        onkeydown="if(event.key==='Enter')checkPw()" maxlength="20" autocomplete="off">
+      <button class="pw-toggle" onclick="togglePw()">👁</button>
+    </div>
+    <div class="pw-error" id="pw-error"></div>
+    <button class="pw-btn" onclick="checkPw()">確認匯出</button>
+    <button class="pw-cancel" onclick="closePwModal()">取消</button>
+  </div>
+</div>
+
+
+
+<script>
+const PASSWORD = '07656431';
+const WEEKDAYS = ['日','一','二','三','四','五','六'];
+let allData = [], statsMap = {}, currentFilename = '';
+let currentDate = '', currentType = 'take';
+
+// ── Google Sheet 設定 ──
+// 如果欄位名稱和 Sheet 不同，在此修改對應關係
+const SHEET_ID = '1x6-WiQmarYM5I3jhO6lymXwmj3CKzv4n9zfVUr_B9-A';
+const SHEET_GID = '0'; // 預設第一個工作表，如需指定其他工作表請修改
+const COL_MAP = {
+  取車時間:   '取車時間',
+  送車時間:   '送車時間',
+  車牌:       '車牌',
+  負責人:     '負責人',
+  服務類型:   '服務類型',
+  取車縣市:   '取車縣市',
+  取車地區:   '取車地區',
+  送車縣市:   '送車縣市',
+  送車地區:   '送車地區',
+  取車聯絡人姓名: '取車聯絡人姓名',
+  取車聯絡人電話: '取車聯絡人電話',
+  送車聯絡人姓名: '送車聯絡人姓名',
+  送車聯絡人電話: '送車聯絡人電話',
+  備註:       '備註',
+};
+
+// ── 載入 Google Sheet ──
+async function loadFromSheet() {
+  setLoadingState('⏳', '資料載入中…', '正在讀取 Google Sheet');
+  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    parseAndRender(text, 'Google Sheet');
+  } catch(err) {
+    setLoadingState('❌', '載入失敗', err.message);
+    document.getElementById('loading-note').innerHTML =
+      '可能原因：<br>① Sheet 尚未設為「知道連結的人可檢視」<br>② 網路問題，請重新整理<br><br>' +
+      '<button class="btn btn-primary" onclick="loadFromSheet()" style="margin-top:8px">🔄 重試</button>';
+  }
+}
+
+function setLoadingState(icon, title, hint) {
+  document.getElementById('loading-icon').textContent = icon;
+  document.getElementById('loading-title').textContent = title;
+  document.getElementById('loading-hint').textContent = hint;
+}
+
+function reloadSheet() {
+  document.getElementById('upload-screen').style.display = '';
+  document.getElementById('app').style.display = 'none';
+  loadFromSheet();
+}
+
+// ── CSV Parse ──
+function parseAndRender(text, source) {
+  const cleaned = text.replace(/^\uFEFF/, '');
+  const lines = cleaned.split('\n').filter(l => l.trim());
+  if (lines.length < 2) {
+    setLoadingState('⚠️', 'Sheet 無資料', '請確認工作表內有資料列');
+    return;
+  }
+  const rawHeaders = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g,''));
+  // 建立欄位索引（支援欄位名稱對應）
+  const colIdx = {};
+  Object.entries(COL_MAP).forEach(([key, sheetName]) => {
+    const idx = rawHeaders.indexOf(sheetName);
+    colIdx[key] = idx; // -1 表示找不到
+  });
+
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const vals = splitCSV(lines[i]);
+    if (vals.every(v => !v.trim())) continue;
+    const obj = {};
+    Object.keys(COL_MAP).forEach(key => {
+      const idx = colIdx[key];
+      obj[key] = idx >= 0 ? (vals[idx]||'').trim() : '';
+    });
+    rows.push(obj);
+  }
+  currentFilename = source;
+  const today = new Date(); today.setHours(0,0,0,0);
+  allData = rows.filter(r => {
+    const t = parseDT(r['取車時間']), s = parseDT(r['送車時間']);
+    return (t && t >= today) || (s && s >= today);
+  });
+  buildStats();
+  showApp(rows.length);
+}
+
+function splitCSV(line) {
+  const res = []; let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') inQ = !inQ;
+    else if (c === ',' && !inQ) { res.push(cur); cur = ''; }
+    else cur += c;
+  }
+  res.push(cur);
+  return res;
+}
+
+function parseDT(str) {
+  if (!str || !str.trim()) return null;
+  const m = str.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})\s+(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5]);
+}
+
+function dateKey(dt) {
+  return `${dt.getFullYear()}/${String(dt.getMonth()+1).padStart(2,'0')}/${String(dt.getDate()).padStart(2,'0')}`;
+}
+
+function amPm(dt) {
+  const h = dt.getHours(), m = dt.getMinutes();
+  return (h < 12 || (h === 12 && m < 30)) ? '上午' : '下午';
+}
+
+function buildStats() {
+  statsMap = {};
+  const today = new Date(); today.setHours(0,0,0,0);
+  allData.forEach(row => {
+    const td = parseDT(row['取車時間']), sd = parseDT(row['送車時間']);
+    if (td && td >= today) {
+      const k = dateKey(td);
+      if (!statsMap[k]) statsMap[k] = { take:[], send:[], date:td };
+      statsMap[k].take.push({...row, _time:td, _ampm:amPm(td)});
+    }
+    if (sd && sd >= today) {
+      const k = dateKey(sd);
+      if (!statsMap[k]) statsMap[k] = { take:[], send:[], date:sd };
+      statsMap[k].send.push({...row, _time:sd, _ampm:amPm(sd)});
+    }
+  });
+}
+
+function showApp(total) {
+  document.getElementById('upload-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  document.getElementById('status-filename').textContent = 'Google Sheet 即時資料';
+  const now = new Date();
+  const timeStr = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+  document.getElementById('status-count').textContent = `共 ${total} 筆，今日起取送車 ${allData.length} 筆　｜　更新時間 ${timeStr}`;
+  renderTable();
+}
+
+function renderTable() {
+  const tbody = document.getElementById('stats-tbody');
+  tbody.innerHTML = '';
+  const keys = Object.keys(statsMap).sort();
+  if (!keys.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:40px;color:var(--text-muted)">今日起無取送車預約資料</td></tr>`;
+    return;
+  }
+  keys.forEach(key => {
+    const s = statsMap[key], dt = s.date, wd = dt.getDay();
+    const wdClass = wd===0?'wd-sun':wd===6?'wd-sat':'wd-week';
+    const tc = s.take.length, sc = s.send.length, tot = tc+sc;
+    let cls, lbl, dot;
+    if (tot>=8){cls='total-red';lbl='停止預約';dot='var(--red)'}
+    else if (tot>=6){cls='total-yellow';lbl='即將額滿';dot='var(--yellow)'}
+    else{cls='total-green';lbl='可安排';dot='var(--green)'}
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="td-date">${key}</td>
+      <td><span class="td-weekday ${wdClass}">週${WEEKDAYS[wd]}</span></td>
+      <td>${tc>0?`<button class="count-btn count-take" onclick="openModal('${key}','take')">${tc}</button>`:`<span class="count-btn zero">0</span>`}</td>
+      <td>${sc>0?`<button class="count-btn count-send" onclick="openModal('${key}','send')">${sc}</button>`:`<span class="count-btn zero">0</span>`}</td>
+      <td><span class="total-badge ${cls}"><span class="status-dot" style="background:${dot}"></span>${tot}</span></td>
+      <td style="color:${dot};font-size:13px;font-weight:500">${lbl}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Detail Modal ──
+function openModal(dk, type) {
+  currentDate = dk; currentType = type;
+  renderModal();
+  document.getElementById('detail-modal').classList.add('open');
+}
+function renderModal() {
+  const s = statsMap[currentDate], dt = s.date;
+  document.getElementById('modal-title').textContent = `${currentDate}（週${WEEKDAYS[dt.getDay()]}）明細`;
+  document.getElementById('modal-meta').textContent = `取車 ${s.take.length} 台 ／ 送車 ${s.send.length} 台`;
+  const tabsEl = document.getElementById('modal-tabs');
+  tabsEl.innerHTML = '';
+  if (s.take.length) {
+    const t = document.createElement('button');
+    t.className = 'modal-tab'+(currentType==='take'?' active-take':'');
+    t.textContent = `🔵 取車 ${s.take.length} 台`;
+    t.onclick = () => { currentType='take'; renderModal(); };
+    tabsEl.appendChild(t);
+  }
+  if (s.send.length) {
+    const t = document.createElement('button');
+    t.className = 'modal-tab'+(currentType==='send'?' active-send':'');
+    t.textContent = `🟠 送車 ${s.send.length} 台`;
+    t.onclick = () => { currentType='send'; renderModal(); };
+    tabsEl.appendChild(t);
+  }
+  const items = (currentType==='take'?s.take:s.send).slice().sort((a,b)=>a._time-b._time);
+  const detail = document.getElementById('modal-detail');
+  detail.innerHTML = '';
+  if (!items.length) { detail.innerHTML='<div class="empty-state">無資料</div>'; return; }
+  items.forEach(row => {
+    const isTake = currentType==='take';
+    const timeStr = `${row._time.getHours().toString().padStart(2,'0')}:${row._time.getMinutes().toString().padStart(2,'0')}`;
+    const city = isTake?(row['取車縣市']||'---'):(row['送車縣市']||'---');
+    const area = isTake?(row['取車地區']||'---'):(row['送車地區']||'---');
+    const contact = isTake?(row['取車聯絡人姓名']||'---'):(row['送車聯絡人姓名']||'---');
+    const phone = isTake?(row['取車聯絡人電話']||'---'):(row['送車聯絡人電話']||'---');
+    const card = document.createElement('div');
+    card.className = 'detail-card';
+    card.innerHTML = `
+      <div class="detail-card-header">
+        <span class="plate">${row['車牌']||'---'}</span>
+        <span class="tag ${isTake?'tag-take':'tag-send'}">${isTake?'取車':'送車'}</span>
+        <span class="tag ${row._ampm==='上午'?'tag-am':'tag-pm'}">${row._ampm} ${timeStr}</span>
+      </div>
+      <div class="detail-fields">
+        <div class="detail-field"><label>負責人</label><span>${row['負責人']||'---'}</span></div>
+        <div class="detail-field"><label>服務類型</label><span>${row['服務類型']||'---'}</span></div>
+        <div class="detail-field"><label>縣市／地區</label><span>${city} ${area}</span></div>
+        <div class="detail-field"><label>聯絡人</label><span>${contact}</span></div>
+        <div class="detail-field"><label>聯絡電話</label><span class="mono">${phone}</span></div>
+        <div class="detail-field" style="grid-column:1/-1"><label>備註</label><span>${row['備註']||'---'}</span></div>
+      </div>`;
+    detail.appendChild(card);
+  });
+}
+function closeDetailModal(e) { if(e.target===document.getElementById('detail-modal')) closeDetailModalBtn(); }
+function closeDetailModalBtn() { document.getElementById('detail-modal').classList.remove('open'); }
+
+// ── Password ──
+function requestExport() {
+  document.getElementById('pw-error').textContent = '';
+  document.getElementById('pw-input').value = '';
+  document.getElementById('pw-modal').classList.add('show');
+  setTimeout(() => document.getElementById('pw-input').focus(), 100);
+}
+function checkPw() {
+  const val = document.getElementById('pw-input').value;
+  if (val === PASSWORD) {
+    closePwModal();
+    doExportExcel();
+  } else {
+    const inp = document.getElementById('pw-input');
+    inp.classList.add('error');
+    document.getElementById('pw-error').textContent = '密碼錯誤，請再試一次';
+    setTimeout(() => inp.classList.remove('error'), 400);
+    inp.value = ''; inp.focus();
+  }
+}
+function togglePw() {
+  const inp = document.getElementById('pw-input');
+  inp.type = inp.type==='password'?'text':'password';
+}
+function closePwModal() { document.getElementById('pw-modal').classList.remove('show'); }
+
+// ── Generate Shared File ──
+function showGenModal() { document.getElementById('gen-modal').classList.add('show'); }
+function closeGenModal() { document.getElementById('gen-modal').classList.remove('show'); }
+
+function generateSharedFile() {
+  closeGenModal();
+  // Serialize allData as JSON embedded in HTML
+  const dataJSON = JSON.stringify(allData);
+  const filenameLabel = currentFilename;
+
+  const sharedHTML = `<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BMW 中和依德｜取送車統計表</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"><\/script>
+<style>
+${getStyles()}
+<\/style>
+<\/head>
+<body>
+<div id="app" style="display:block">
+  <header>
+    <div class="brand">
+      <div class="brand-logo">BMW<\/div>
+      <div>
+        <div class="brand-name">中和依德<\/div>
+        <div class="brand-sub">取送車量能統計表<\/div>
+      <\/div>
+    <\/div>
+    <div class="header-actions">
+      <button class="btn btn-primary" onclick="requestExport()">📥 匯出 Excel<\/button>
+    <\/div>
+  <\/header>
+  <div id="status-bar">
+    <div class="status-left"><span>📄<\/span><span class="status-file">${filenameLabel}<\/span><\/div>
+    <span class="status-count" id="status-count"><\/span>
+  <\/div>
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#18a058"><\/div> 0–5 台：可安排<\/div>
+    <div class="legend-item"><div class="legend-dot" style="background:#c8970a"><\/div> 6–7 台：即將額滿<\/div>
+    <div class="legend-item"><div class="legend-dot" style="background:#d03030"><\/div> 8+ 台：停止預約<\/div>
+    <div class="legend-item"><div class="legend-dot" style="background:#2a7eff"><\/div> 點數字查取車明細<\/div>
+    <div class="legend-item"><div class="legend-dot" style="background:#e87030"><\/div> 點數字查送車明細<\/div>
+  <\/div>
+  <div class="table-wrap">
+    <table><thead><tr><th>日期<\/th><th>星期<\/th><th>🔵 取車<\/th><th>🟠 送車<\/th><th>合計<\/th><th>量能狀態<\/th><\/tr><\/thead>
+    <tbody id="stats-tbody"><\/tbody><\/table>
+  <\/div>
+<\/div>
+<div class="modal-overlay" id="detail-modal" onclick="closeDetailModal(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <div><div class="modal-title" id="modal-title"><\/div><div class="modal-meta" id="modal-meta"><\/div><\/div>
+      <button class="modal-close" onclick="closeDetailModalBtn()">✕<\/button>
+    <\/div>
+    <div class="modal-body"><div class="modal-tabs" id="modal-tabs"><\/div><div class="detail-grid" id="modal-detail"><\/div><\/div>
+  <\/div>
+<\/div>
+<div id="pw-modal">
+  <div class="pw-card">
+    <h3>匯出 Excel<\/h3><p>請輸入密碼以繼續<\/p>
+    <div class="pw-input-wrap">
+      <input type="password" class="pw-input" id="pw-input" placeholder="••••••••" onkeydown="if(event.key==='Enter')checkPw()" maxlength="20" autocomplete="off">
+      <button class="pw-toggle" onclick="togglePw()">👁<\/button>
+    <\/div>
+    <div class="pw-error" id="pw-error"><\/div>
+    <button class="pw-btn" onclick="checkPw()">確認匯出<\/button>
+    <button class="pw-cancel" onclick="closePwModal()">取消<\/button>
+  <\/div>
+<\/div>
+<script>
+const PASSWORD='07656431';
+const WEEKDAYS=['日','一','二','三','四','五','六'];
+const allData=${dataJSON};
+let statsMap={},currentDate='',currentType='take';
+function parseDT(str){if(!str||!str.trim())return null;const m=str.match(/(\\d{4})[\\/-](\\d{1,2})[\\/-](\\d{1,2})\\s+(\\d{1,2}):(\\d{2})/);if(!m)return null;return new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);}
+function dateKey(dt){return dt.getFullYear()+'/'+String(dt.getMonth()+1).padStart(2,'0')+'/'+String(dt.getDate()).padStart(2,'0');}
+function amPm(dt){const h=dt.getHours(),m=dt.getMinutes();return(h<12||(h===12&&m<30))?'上午':'下午';}
+function buildStats(){statsMap={};const today=new Date();today.setHours(0,0,0,0);allData.forEach(row=>{const td=parseDT(row['取車時間']),sd=parseDT(row['送車時間']);if(td&&td>=today){const k=dateKey(td);if(!statsMap[k])statsMap[k]={take:[],send:[],date:td};statsMap[k].take.push({...row,_time:td,_ampm:amPm(td)});}if(sd&&sd>=today){const k=dateKey(sd);if(!statsMap[k])statsMap[k]={take:[],send:[],date:sd};statsMap[k].send.push({...row,_time:sd,_ampm:amPm(sd)});}});}
+function renderTable(){const tbody=document.getElementById('stats-tbody');tbody.innerHTML='';const keys=Object.keys(statsMap).sort();if(!keys.length){tbody.innerHTML='<tr><td colspan="6" style="text-align:center;padding:40px;color:#7b82a8">今日起無取送車預約資料</td></tr>';return;}keys.forEach(key=>{const s=statsMap[key],dt=s.date,wd=dt.getDay();const wdClass=wd===0?'wd-sun':wd===6?'wd-sat':'wd-week';const tc=s.take.length,sc=s.send.length,tot=tc+sc;let cls,lbl,dot;if(tot>=8){cls='total-red';lbl='停止預約';dot='var(--red)'}else if(tot>=6){cls='total-yellow';lbl='即將額滿';dot='var(--yellow)'}else{cls='total-green';lbl='可安排';dot='var(--green)'}const tr=document.createElement('tr');tr.innerHTML='<td class="td-date">'+key+'<\/td><td><span class="td-weekday '+wdClass+'">週'+WEEKDAYS[wd]+'<\/span><\/td><td>'+(tc>0?'<button class="count-btn count-take" onclick="openModal(\''+key+'\',\'take\')">'+tc+'<\/button>':'<span class="count-btn zero">0<\/span>')+'<\/td><td>'+(sc>0?'<button class="count-btn count-send" onclick="openModal(\''+key+'\',\'send\')">'+sc+'<\/button>':'<span class="count-btn zero">0<\/span>')+'<\/td><td><span class="total-badge '+cls+'"><span class="status-dot" style="background:'+dot+'"><\/span>'+tot+'<\/span><\/td><td style="color:'+dot+';font-size:13px;font-weight:500">'+lbl+'<\/td>';tbody.appendChild(tr);});}
+function openModal(dk,type){currentDate=dk;currentType=type;renderModal();document.getElementById('detail-modal').classList.add('open');}
+function renderModal(){const s=statsMap[currentDate],dt=s.date;document.getElementById('modal-title').textContent=currentDate+'（週'+WEEKDAYS[dt.getDay()]+'）明細';document.getElementById('modal-meta').textContent='取車 '+s.take.length+' 台 ／ 送車 '+s.send.length+' 台';const tabsEl=document.getElementById('modal-tabs');tabsEl.innerHTML='';if(s.take.length){const t=document.createElement('button');t.className='modal-tab'+(currentType==='take'?' active-take':'');t.textContent='🔵 取車 '+s.take.length+' 台';t.onclick=()=>{currentType='take';renderModal();};tabsEl.appendChild(t);}if(s.send.length){const t=document.createElement('button');t.className='modal-tab'+(currentType==='send'?' active-send':'');t.textContent='🟠 送車 '+s.send.length+' 台';t.onclick=()=>{currentType='send';renderModal();};tabsEl.appendChild(t);}const items=(currentType==='take'?s.take:s.send).slice().sort((a,b)=>a._time-b._time);const detail=document.getElementById('modal-detail');detail.innerHTML='';if(!items.length){detail.innerHTML='<div class="empty-state">無資料<\/div>';return;}items.forEach(row=>{const isTake=currentType==='take';const timeStr=row._time.getHours().toString().padStart(2,'0')+':'+row._time.getMinutes().toString().padStart(2,'0');const city=isTake?(row['取車縣市']||'---'):(row['送車縣市']||'---');const area=isTake?(row['取車地區']||'---'):(row['送車地區']||'---');const contact=isTake?(row['取車聯絡人姓名']||'---'):(row['送車聯絡人姓名']||'---');const phone=isTake?(row['取車聯絡人電話']||'---'):(row['送車聯絡人電話']||'---');const card=document.createElement('div');card.className='detail-card';card.innerHTML='<div class="detail-card-header"><span class="plate">'+(row['車牌']||'---')+'<\/span><span class="tag '+(isTake?'tag-take':'tag-send')+'">'+(isTake?'取車':'送車')+'<\/span><span class="tag '+(row._ampm==='上午'?'tag-am':'tag-pm')+'">'+row._ampm+' '+timeStr+'<\/span><\/div><div class="detail-fields"><div class="detail-field"><label>負責人<\/label><span>'+(row['負責人']||'---')+'<\/span><\/div><div class="detail-field"><label>服務類型<\/label><span>'+(row['服務類型']||'---')+'<\/span><\/div><div class="detail-field"><label>縣市／地區<\/label><span>'+city+' '+area+'<\/span><\/div><div class="detail-field"><label>聯絡人<\/label><span>'+contact+'<\/span><\/div><div class="detail-field"><label>聯絡電話<\/label><span class="mono">'+phone+'<\/span><\/div><div class="detail-field" style="grid-column:1/-1"><label>備註<\/label><span>'+(row['備註']||'---')+'<\/span><\/div><\/div>';detail.appendChild(card);});}
+function closeDetailModal(e){if(e.target===document.getElementById('detail-modal'))closeDetailModalBtn();}
+function closeDetailModalBtn(){document.getElementById('detail-modal').classList.remove('open');}
+function requestExport(){document.getElementById('pw-error').textContent='';document.getElementById('pw-input').value='';document.getElementById('pw-modal').classList.add('show');setTimeout(()=>document.getElementById('pw-input').focus(),100);}
+function checkPw(){const val=document.getElementById('pw-input').value;if(val===PASSWORD){closePwModal();doExportExcel();}else{const inp=document.getElementById('pw-input');inp.classList.add('error');document.getElementById('pw-error').textContent='密碼錯誤，請再試一次';setTimeout(()=>inp.classList.remove('error'),400);inp.value='';inp.focus();}}
+function togglePw(){const inp=document.getElementById('pw-input');inp.type=inp.type==='password'?'text':'password';}
+function closePwModal(){document.getElementById('pw-modal').classList.remove('show');}
+function doExportExcel(){if(!allData.length)return;const today=new Date();today.setHours(0,0,0,0);const rows=[];allData.forEach(row=>{const td=parseDT(row['取車時間']),sd=parseDT(row['送車時間']);const push=(type,dt)=>rows.push({'日期':dateKey(dt),'星期':'週'+WEEKDAYS[dt.getDay()],'上午/下午':amPm(dt),'時間':dt.getHours().toString().padStart(2,'0')+':'+dt.getMinutes().toString().padStart(2,'0'),'取/送':type,'車牌':row['車牌']||'','服務類型':row['服務類型']||'','負責人':row['負責人']||'','縣市':type==='取'?(row['取車縣市']||''):(row['送車縣市']||''),'地區':type==='取'?(row['取車地區']||''):(row['送車地區']||''),'聯絡人姓名':type==='取'?(row['取車聯絡人姓名']||''):(row['送車聯絡人姓名']||''),'聯絡人電話':type==='取'?(row['取車聯絡人電話']||''):(row['送車聯絡人電話']||''),'備註':row['備註']||''});if(td&&td>=today)push('取',td);if(sd&&sd>=today)push('送',sd);});rows.sort((a,b)=>a['日期']!==b['日期']?a['日期'].localeCompare(b['日期']):a['時間'].localeCompare(b['時間']));const summary=Object.keys(statsMap).sort().map(key=>{const s=statsMap[key],tot=s.take.length+s.send.length;return{'日期':key,'星期':'週'+WEEKDAYS[s.date.getDay()],'取車台數':s.take.length,'送車台數':s.send.length,'合計':tot,'量能狀態':tot>=8?'停止預約':tot>=6?'即將額滿':'可安排'};});const wb=XLSX.utils.book_new();const ws1=XLSX.utils.json_to_sheet(summary);const ws2=XLSX.utils.json_to_sheet(rows);ws1['!cols']=[14,8,10,10,8,12].map(w=>({wch:w}));ws2['!cols']=[12,8,10,8,6,10,14,10,10,10,12,14,20].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws1,'統計總覽');XLSX.utils.book_append_sheet(wb,ws2,'明細清單');const d=new Date();XLSX.writeFile(wb,'取送車統計_'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'.xlsx');}
+buildStats();
+const tot=allData.length;document.getElementById('status-count').textContent='今日起取送車預約 '+tot+' 筆';
+renderTable();
+<\/script>
+<\/body><\/html>`;
+
+  const blob = new Blob([sharedHTML], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const d = new Date();
+  a.href = url;
+  a.download = `取送車統計_共用版_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.html`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function getStyles() {
+  // Extract CSS from the page
+  const sheets = document.styleSheets;
+  let css = '';
+  try {
+    for (const sheet of sheets) {
+      for (const rule of sheet.cssRules) css += rule.cssText + '\n';
+    }
+  } catch(e) {}
+  return css;
+}
+
+// ── Export Excel (main tool) ──
+function doExportExcel() {
+  if (!allData.length) return;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const rows = [];
+  allData.forEach(row => {
+    const td = parseDT(row['取車時間']), sd = parseDT(row['送車時間']);
+    const push = (type, dt) => rows.push({
+      '日期':dateKey(dt),'星期':'週'+WEEKDAYS[dt.getDay()],'上午/下午':amPm(dt),
+      '時間':dt.getHours().toString().padStart(2,'0')+':'+dt.getMinutes().toString().padStart(2,'0'),
+      '取/送':type,'車牌':row['車牌']||'','服務類型':row['服務類型']||'','負責人':row['負責人']||'',
+      '縣市':type==='取'?(row['取車縣市']||''):(row['送車縣市']||''),
+      '地區':type==='取'?(row['取車地區']||''):(row['送車地區']||''),
+      '聯絡人姓名':type==='取'?(row['取車聯絡人姓名']||''):(row['送車聯絡人姓名']||''),
+      '聯絡人電話':type==='取'?(row['取車聯絡人電話']||''):(row['送車聯絡人電話']||''),
+      '備註':row['備註']||''
+    });
+    if (td && td >= today) push('取', td);
+    if (sd && sd >= today) push('送', sd);
+  });
+  rows.sort((a,b) => a['日期']!==b['日期']?a['日期'].localeCompare(b['日期']):a['時間'].localeCompare(b['時間']));
+  const summary = Object.keys(statsMap).sort().map(key => {
+    const s = statsMap[key], tot = s.take.length+s.send.length;
+    return {'日期':key,'星期':'週'+WEEKDAYS[s.date.getDay()],'取車台數':s.take.length,'送車台數':s.send.length,'合計':tot,'量能狀態':tot>=8?'停止預約':tot>=6?'即將額滿':'可安排'};
+  });
+  const wb = XLSX.utils.book_new();
+  const ws1 = XLSX.utils.json_to_sheet(summary);
+  const ws2 = XLSX.utils.json_to_sheet(rows);
+  ws1['!cols'] = [14,8,10,10,8,12].map(w=>({wch:w}));
+  ws2['!cols'] = [12,8,10,8,6,10,14,10,10,10,12,14,20].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb, ws1, '統計總覽');
+  XLSX.utils.book_append_sheet(wb, ws2, '明細清單');
+  const d = new Date();
+  XLSX.writeFile(wb, `取送車統計_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.xlsx`);
+}
+
+function resetTool() { reloadSheet(); }
+// ── 頁面開啟自動載入 ──
+loadFromSheet();
+</script>
+</body>
+</html>
